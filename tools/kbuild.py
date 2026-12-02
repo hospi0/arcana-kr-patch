@@ -153,7 +153,13 @@ class Codec:
         # 12-01 실기: 이름 저장 칸은 원래 1바이트 4자(エステル) — 기본 이름 음절이 f4 3바이트면 마지막 바이트가 잘려
         #   «에스텔 → 에스공·락·왕». 이름 음절은 1바이트(가타카나 코드 자리)에 먼저 고정.
         pin = [c for c in PIN_NAMES if c not in self.kana and c in freq]
-        order = list(dict.fromkeys(pin + order))
+        kf = os.path.join(ROOT, 'data', 'kata_slots.txt')                # 12-02: 가타카나 81칸 영구 고정(세이브 이름 바이트) — 없는 글자는 빈 칸 대신 그대로 두고 뒤로
+        if os.path.exists(kf):
+            fixed = [l for l in open(kf, encoding='utf-8').read().split(chr(10)) if l and not l.startswith('#')][0]
+            assert len(fixed) == len(kata), ('kata_slots 81칸 아님', len(fixed))
+            order = list(dict.fromkeys(list(fixed) + [c for c in pin + order if c not in fixed]))
+        else:
+            order = list(dict.fromkeys(pin + order))
         self.kata = dict(zip(order, kata))                     # 가타카나 코드에 자주 쓰는 글자
         for ch, c in self.kata.items(): self.kana[ch] = c; self.glyph_of[c - 0x50] = ch
         order = order[len(kata):]
