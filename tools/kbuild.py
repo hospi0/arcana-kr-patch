@@ -60,11 +60,21 @@ def load_tr():
             if rid == '*re': ko = re.sub(a, b, ko)
             elif rid in ('*', i): ko = ko.replace(a, b)
         return ko
-    return [[i, l, jp, pad_choices(jp, force_narrow(i, jp, unify_mode(fix(i, qa_common.apply_names(jp, ko, NT)))))] for i, l, jp, ko in rows]
+    return [[i, l, jp, list_pad(i, jp, pad_choices(jp, force_narrow(i, jp, unify_mode(fix(i, qa_common.apply_names(jp, ko, NT))))))] for i, l, jp, ko in rows]
 
 
 BATTLE_WIDE = {'A0_00363', 'A0_0036E', 'A0_00377', 'A0_0044E', 'A0_00451', 'A0_0048B', 'A0_00574', 'A0_005F3', 'A0_00606', 'A0_00629', 'A0_00638',
                'A0_0045B', 'A0_005EE', 'A0_00568', 'A0_00655'}  # + 지금 모드로 찍는(0x0601E9FC) 조각: 소환 단일 공격 마법 어디에  # 属性効果 一時的 捕獲 敵 味方 習得 発動 全体 地形変化 最大値 効果大
+
+
+LIST_PAD = {'A0_0093B', 'A0_00945', 'A0_0094F', 'A0_00959', 'A0_00963', 'A0_0096D', 'A0_00977', 'A0_00981', 'A0_0098B', 'A0_00995'}
+# 12-02 실기 «힐링 카드 카드·캡처 카드드»: 가이드 카드 목록은 스크롤 때 같은 줄에 덮어 찍음 — 원문은 모두 9칸(전각 공백 채움)
+#   → 번역도 원문 폭까지 전각 공백으로 채워 앞 항목 꼬리를 지움
+
+
+def list_pad(i, jp, ko):
+    if i not in LIST_PAD: return ko
+    core = ko.rstrip('　'); return core + '　' * max(0, int(_lw(jp) - _lw(core)))
 
 
 def force_narrow(i, jp, ko):
@@ -344,7 +354,8 @@ def fit_box(rid, jp, ko):
     번역 줄바꿈은 그대로 두고, 18칸 넘는 줄만 띄어쓰기 자리에서 잘라 남은 말을 다음 줄 앞에 붙임(들어가면) — 안 들어가면 따로 한 줄.
     한 쪽 3줄 넘으면 {p} 로 쪽 나눔. 인용 이어지는 줄 들여쓰기(　)는 원래 쪽 모양대로."""
     jw = max(_lw(x) for x in re.split(r'\{n\}|\{p\}', jp))
-    if rid.startswith('A7') and jw <= BOX_W: W, LL, paging = BOX_W, BOX_L, True
+    pad = bool(re.search(r'　{3,}(\{[^}]*\})*$', jp))                    # 원문이 전각 공백으로 칸을 채운 고정폭 칸(질문·이름표) — 건드리지 않음
+    if (rid.startswith('A7') or (rid.startswith('A3') and not pad)) and jw <= BOX_W: W, LL, paging = BOX_W, BOX_L, True   # 12-02 실기 «큰 효과» 넘침: A3 도움말도 대사 상자
     elif jp.startswith('{F90080}') and jw <= CARD_W: W, LL, paging = CARD_W, CARD_L, False     # 카드 설명 창(12-01 실기): 14칸×3줄, 쪽 넘김 없음
     else: return ko
     k = norm(ko); out = []
