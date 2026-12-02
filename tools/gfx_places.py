@@ -117,7 +117,18 @@ NB_EDGE = 0xF
 NB_FONT = r'C:\claude\utils\font\Galmuri-v2.40.3\Galmuri11.ttf'      # 원본 가나처럼 1px 획(Bold 는 뭉툭)
 
 
+NB_FONT4 = r'C:\claude\utils\font\Galmuri-v2.40.3\Galmuri11-Condensed.ttf'   # 12-02 실기 «돌아가기 그만두기 잘림»: Galmuri11 4자 = 46폭(+테두리 → 48 넘침) → 좁은 꼴 + 글자 사이 2px
+
+
 def nb_text(text):
+    if len(text) >= 4:
+        f = ImageFont.truetype(NB_FONT4, 12); parts = []
+        for ch in text:
+            im = Image.new('1', (20, 20)); d = ImageDraw.Draw(im); d.fontmode = '1'; d.text((2, 2), ch, font=f, fill=1)
+            a = np.asarray(im, bool); xs = np.nonzero(a.any(0))[0]; parts.append(a[:, xs.min():xs.max() + 1])
+        gap = np.zeros((20, 2), bool)
+        a = np.concatenate(sum([[p, gap] for p in parts], [])[:-1], 1); ys = np.nonzero(a.any(1))[0]
+        return a[ys.min():ys.max() + 1]
     f = ImageFont.truetype(NB_FONT, 12)
     im = Image.new('1', (len(text) * 14 + 8, 20)); d = ImageDraw.Draw(im); d.fontmode = '1'; d.text((2, 2), text, font=f, fill=1)
     a = np.asarray(im, bool); ys, xs = np.nonzero(a)
@@ -201,6 +212,7 @@ def build():
     nameboard_build(files); zansu_build(files)
     import gfx_save; gfx_save.build(files)                              # 세이브 화면(12-02)
     import gfx_ram; gfx_ram.build(files)                                # 세이브 기기 고르기 본체·카트리지 RAM(12-02)
+    import gfx_title; gfx_title.build(files)                            # 타이틀 한글 로고(12-02, 하스피 제작 그림)
     return files, res
 
 

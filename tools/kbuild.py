@@ -18,7 +18,7 @@ from poc_open import pack
 LOAD = 0x06004000
 TR_DIR = os.path.join(ROOT, 'my files', '아르카나')
 ICON_XX = {0x00, 0x73} | set(range(0x74, 0x7C)) | set(range(0xE1, 0xE5))   # 00 {g0f2}·73 ▶(메뉴 커서, 12-01 실기 «획»)
-PIN_NAMES = '에스텔'                              # 이름 저장 칸(1바이트 4자)에 들어가는 기본 이름 음절 → 1바이트 고정(12-01 실기 «에스공»)
+PIN_NAMES = '에스텔서클트라이앵글스퀘어톡박숍엄프래시보관함'   # 12-02 실기 «으생에 넣었습니다»: 덱·상자 이름(A0_00383~003BB)은 세이브에 글자 바이트로 복사됨 → 빌드마다 번호가 바뀌면 옛 세이브가 깨짐 → 1바이트 고정(순서 바꾸지 말 것, 뒤에만 덧붙임)                              # 이름 저장 칸(1바이트 4자)에 들어가는 기본 이름 음절 → 1바이트 고정(12-01 실기 «에스공»)
 NMAX = 250                                          # 캐시 자리 상한(훅은 mov.l 리터럴, 12-02)
 GAME_OVERWRITES = set(range(0x9FE, 0xB02))          # 전투에서 게임이 덮는 칸(5차)
 
@@ -205,38 +205,24 @@ def wide_1bpp(ch):
 
 
 def narrow_1bpp(ch):
+    """12-02 하스피 «폰트가 다 쓰레기» → B안: 좁은 글씨 테두리 대신 오른쪽·아래 그림자(훅) — 잉크 7화소(0~6열) 그대로, 열 빼기 없음
+    (옛 6화소 열 빼기 = 사→시·카→키·에스텔→에스밀, work/kbuild_bak_1202e.py)"""
     b = [r & 0xFF for r in bdf.bitmap('Galmuri11-Condensed', ch, 8, 16, top=3)]
-    # 12-01 실기 «작은글씨 테두리깨짐»: 좁은 칸은 8화소 — 원본 가나는 잉크 1~6열 + 테두리 0·7열. Galmuri11-Condensed 는 잉크 0~6(7화소)
-    #   → 글자마다 «잃는 잉크·붙는 획»이 가장 적은 열 하나를 빼 6화소로 줄이고 1~6열에 놓음.
-    px = [[(r >> (7 - x)) & 1 for x in range(8)] for r in b]
-    used = [x for x in range(8) if any(row[x] for row in px)]
-    if used and used[-1] - used[0] + 1 > 6:
-        lo, hi = used[0], used[-1]
-        # 12-02 실기 «프가 뜨로 보임»: ㅍ+아래 모음은 위 가로획 왼쪽 삐침 열을 빼서 ㄸ 과 같은 그림 → ㅍ 첫소리만 세로획 옆 삐침 열 빼기 벌점
-        ph = '가' <= ch <= '힣' and (ord(ch) - 0xAC00) // 588 == 17
-        cnt = lambda x: sum(row[x] for row in px)
-        def cost(c):
-            lost = sum(1 for row in px if row[c] and not (c > lo and row[c - 1]) and not (c < hi and row[c + 1]))
-            merge = sum(1 for row in px if not row[c] and c > lo and c < hi and row[c - 1] and row[c + 1])
-            over = ph and any(lo <= n <= hi and cnt(n) >= 4 and 0 < cnt(c) < cnt(n) for n in (c - 1, c + 1))
-            return lost * 2 + merge * 3 + (0.1 if c in (lo, hi) else 0) + (1.5 if over else 0)
-        c = min(range(lo, hi + 1), key=cost)
-        # 12-02 실기 «에대 구분이 안됨 너무 좁아»: 세로획 둘(ㅐㅒㅔㅖㅙㅞ)은 위 규칙이 첫소리 열을 빼서 ㅇ·ㄷ 이 한 줄로 뭉개짐
-        #   → 첫소리 3열은 두고 «첫소리와 첫 세로획 사이 빈 열»을 뺌
-        if '가' <= ch <= '힣' and (ord(ch) - 0xAC00) // 28 % 21 in (1, 3, 5, 7, 10, 15):
-            tall = [x for x in used if sum(row[x] for row in px) >= 8]
-            if len(tall) >= 2 and tall[-2] - 1 > lo: c = tall[-2] - 1
-        px = [[v for x, v in enumerate(row) if x != c] + [0] for row in px]
-        used = [x for x in range(8) if any(row[x] for row in px)]
-    sh = 1 - used[0] if used else 0                  # 잉크 첫 열 = 1
-    return bytes(sum(row[x - sh] << (7 - x) for x in range(8) if 0 <= x - sh < 8) for row in px)
+    m = 0
+    for r in b: m |= r
+    if not m: return bytes(b)
+    used = [x for x in range(8) if m >> (7 - x) & 1]
+    sh = used[0]                                     # 잉크 첫 열 = 0
+    if used[-1] - sh > 6: sh = used[-1] - 6          # 7화소 넘으면 오른쪽 맞춤(그림자 열 7 비움)
+    return bytes(((r << sh) & 0xFF) for r in b)
 
 
-def render_ref(rows16):
-    """훅과 같은 계산(파이썬 기준): 1bpp 16행 → 16×16 화소(0 바탕·1 테두리·2 잉크)"""
+def render_ref(rows16, narrow=False):
+    """훅과 같은 계산(파이썬 기준): 1bpp 16행 → 16×16 화소(0 바탕·1 테두리·2 잉크) · 좁은 = 오른쪽·아래 그림자(12-02)"""
     I = list(rows16) + [0]; px = np.zeros((16, 16), np.uint8); U = 0
     for y in range(16):
         V = U | I[y] | I[y + 1]; H = (V | (V << 1) | (V >> 1)) & 0xFFFF; O = H & ~I[y]
+        if narrow: O = ((I[y] >> 1) | U | (U >> 1)) & ~I[y] & 0xFFFF
         for x in range(16):
             bit = 15 - x
             px[y, x] = 2 if I[y] >> bit & 1 else 1 if O >> bit & 1 else 0
@@ -434,6 +420,19 @@ def load_wfff():
     return out
 
 
+def check_wfff_names(rows, WN):
+    """12-02 실기 «차임인데 카드엔 차이무»: WFFF(카드·몬스터 이름, 내 음역)와 대사(번역자 표기)가 갈림 → 빌드에서 막음.
+    WFFF 원문이 대사 원문에 «낱말로» 나오면(앞뒤가 가나가 아님) 그 대사 한글에 WFFF 한글이 들어 있어야 함."""
+    bad = []
+    for pos, jp, ko in WN:
+        if len(jp) < 2: continue
+        pat = re.compile(r'(?<![ァ-ヿぁ-ゟ—ー])' + re.escape(jp) + r'(?![ァ-ヿぁ-ゟ—ー])')
+        for rid, l, j, k in rows:
+            if pat.search(re.sub(r'\{[^}]*\}', '', j)) and ko not in re.sub(r'\{[^}]*\}', '', k):
+                bad.append((hex(pos), jp, ko, rid)); break
+    assert not bad, ('WFFF 이름 ≠ 대사 표기 — data/wfff_ko.tsv 고칠 것', bad)
+
+
 def build_wfff(C, WN):
     """WFFF(몬스터 이름 778, 12-01 실기 «주킬격겠면»): 위치표 874칸(FFFF 그대로) + 이름 다시 깔기(FF 끝) → (풀린, 압축)"""
     d = open(os.path.join(ROOT, 'work/unpack/WFFF'), 'rb').read()
@@ -454,7 +453,7 @@ def build_wfff(C, WN):
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     rows = load_tr()
-    WN = load_wfff()
+    WN = load_wfff(); check_wfff_names(rows, WN)
     C = Codec(rows + [['W0_%04X' % o, 'WFFF', jp, ko] for o, jp, ko in WN])     # 몬스터 이름(목록에선 좁은 글꼴)
     S = open(os.path.join(ROOT, 'work/unpack/S000'), 'rb').read()
     L = layout(C, S)

@@ -75,7 +75,7 @@ def cells_px(M, c, narrow=False):
 
 
 def ref_wide(ch): return K.render_ref([struct.unpack('>H', K.wide_1bpp(ch)[2 * y:2 * y + 2])[0] for y in range(16)])
-def ref_narrow(ch): return K.render_ref([b << 8 for b in K.narrow_1bpp(ch)])[:, :8]
+def ref_narrow(ch): return K.render_ref([b << 8 for b in K.narrow_1bpp(ch)], narrow=True)[:, :8]
 
 
 def lk(M, mode, code):
@@ -98,6 +98,7 @@ def main():
     A = L['A']; G = {int(k): v for k, v in L['glyph_of'].items()}; slots = set()
     S000 = open(os.path.join(B, 'S000'), 'rb').read()
     N = A['N']; slot_list = struct.unpack_from('>%dH' % N, S000, A['SLOTC'] - 0x25E60000); slots = set(slot_list)
+    T = struct.unpack_from('>928H', open(os.path.join(ROOT, 'work/disc1/1ST.BIN'), 'rb').read(), 0x6F688)   # 12-02: 원본 디스크 표와 대조(빌드 표는 훅에 덮인 칸이 있음)
     m0, m1, m2, m3 = T[0:128], T[128:369], T[369:610], T[610:866]
     print('캐시 자리 N=%d · 넓은 글꼴 ID %d · 좁은 글꼴 ID < %d' % (N, L['NID'], L['NARROW_K']))
 
@@ -147,7 +148,7 @@ def main():
 
     print('⑦ LRU')
     M2, _, _ = setup()
-    NW = N - khook.NARROW_SLOTS
+    NW = N - khook.WIDE_START
     M2.w8(khook.MODEVAR, 1); _, ncell, _, _ = f4(M2, 1, [nid - 161])            # 좁은 글자 하나 먼저
     ids = [i for i in sorted(G) if i >= 161 and i < 353 and '가' <= G[i] <= '힣'][:NW]
     first = {}
@@ -162,6 +163,36 @@ def main():
     check('밀려난 칸에 새 글자 «%s»' % G[extra[0]], (cells_px(M2, ev) == ref_wide(G[extra[0]])).all())
     _, ncell2, _, _ = f4(M2, 1, [nid - 161])
     check('넓은 글자가 아무리 들어와도 좁은 글자 칸은 그대로(12-02 칸 나눔)', ncell2 == ncell and ncell not in first.values(), (hex(ncell), hex(ncell2)))
+
+    print('⑧ 이름 입력판 L·R(12-02 실기 «머리줄·이름 깨짐»)')
+    M3, _, _ = setup(); RID = {v: k for k, v in sorted(G.items(), reverse=True)}
+    def draw(ch):
+        i = RID[ch]
+        if i < 161: c, _ = lk(M3, 2, 0x50 + i); return c
+        if i < 353: return f4(M3, 2, [i - 161])[1]
+        q, r = divmod(i - 353, 240); return f4(M3, 2, [0xC0 + q, r])[1]
+    g1 = open(os.path.join(ROOT, 'work/disc1/1ST.BIN'), 'rb').read()
+    pages = [[G[b - 0x50] for b in g1[a - 0x06004000:a - 0x06004000 + 72] if 0x50 <= b <= 0xF0 and (b - 0x50) in G] for a in (0x06073E34, 0x06073E7C)]
+    head = [ch for ch in '이름을입력해주세요에스텔' if ch in RID]
+    before = {ch: draw(ch) for ch in head}
+    for pg in pages + pages[:1]:
+        for ch in pg: draw(ch)
+    moved = [ch for ch in head if draw(ch) != before[ch]]
+    check('한글1→한글2→한글1 뒤에도 머리줄·이름 칸 그대로', not moved, moved)
+
+    print('⑨ 화면에 보이는 칸은 안 내보냄(12-02 실기 «탭 이름 은회·은힐»)')
+    M4, _, _ = setup()
+    for i in range(4096): M4.w16(khook.MAP3 + 4 * i, 0)
+    narrow_ids = [i for i in sorted(G) if 161 <= i < 353 and '가' <= G[i] <= '힣']
+    def nd(i):
+        M4.w8(khook.MODEVAR, 1); return f4(M4, 1, [i - 161])[1]
+    tab = narrow_ids[:2]; tcell = [nd(i) for i in tab]
+    for k, c in enumerate(tcell): M4.w16(khook.MAP3 + 4 * (100 + k), 0x3000 + c)       # 탭 글자가 맵에 찍혀 있음
+    for i in narrow_ids[2:2 + 80]: nd(i)                                               # 좁은 글자 80자(좁은 칸 48 넘김)
+    check('좁은 글자 80자 뒤에도 화면의 탭 글자 칸 그대로', [nd(i) for i in tab] == tcell, ([hex(x) for x in tcell],))
+    for k in range(48): M4.w16(khook.MAP3 + 4 * (200 + k), 0x3000 + struct.unpack_from('>%dH' % N, S000, A['SLOTC'] - 0x25E60000)[k])
+    c_new = nd(narrow_ids[150])
+    check('좁은 칸이 전부 화면에 보여도 멈추지 않고 칸을 내줌', c_new != 0xEEEE, hex(c_new))
 
     print('\n결과: %s' % ('전부 통과' if not fails else '실패 %d — %s' % (len(fails), fails)))
     return not fails

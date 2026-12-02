@@ -83,6 +83,8 @@ def assemble(text, base=0):
         def R(x): return _r(x)
         if op == 'nop': return 0x0009
         if op == 'rts': return 0x000b
+        if op == 'clrt': return 0x0008
+        if op == 'sett': return 0x0018
         if op == 'sts.l' and a[0].lower() == 'pr': return 0x4f22  # sts.l pr,@-r15
         if op == 'lds.l' and a[1].lower() == 'pr': return 0x4f26  # lds.l @r15+,pr
         if op == 'jmp': return 0x402b | (R(a[0][1:]) << 8)   # jmp @Rn  (a[0]='@Rn')
