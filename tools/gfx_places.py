@@ -213,6 +213,7 @@ def build():
     import gfx_save; gfx_save.build(files)                              # 세이브 화면(12-02)
     import gfx_ram; gfx_ram.build(files)                                # 세이브 기기 고르기 본체·카트리지 RAM(12-02)
     import gfx_title; gfx_title.build(files)                            # 타이틀 한글 로고(12-02, 하스피 제작 그림)
+    import gfx_menu; gfx_menu.build(files)                              # 가이드 메뉴 그림(12-02, S133 «次の目的地…»)
     return files, res
 
 

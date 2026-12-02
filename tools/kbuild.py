@@ -271,7 +271,12 @@ def layout(C, S):
     assert len(chunks) >= nwide + nnar + need_tbl, ('글꼴 자리 모자람', len(chunks), nwide, nnar)
     # 캐시 자리 = 글꼴·표가 안 쓰는 «글자 모양 4칸» — 묶음을 쓰기 전에 많이 남도록: 묶음은 뒤에서부터
     chunks = chunks[::-1]
-    fch = chunks[:nwide]; nch = chunks[nwide:nwide + nnar]; tch = chunks[nwide + nnar:nwide + nnar + need_tbl]
+    fch = chunks[:nwide]; nch = chunks[nwide:nwide + nnar]
+    # 12-02 실기 «히포?푸스»: 표(KEY·SLOTC·STAMP…)는 tch[0] 부터 «이어서» 3묶음(48칸)에 씀 — 그런데 묶음을 뒤에서부터 골라
+    #   tch 가 내림차순(0x4C0·0x4B0·0x4A0)이라 표가 위쪽 좁은 글꼴 묶음(0x4D0·0x4E0)을 덮음(좁은 글자 11자 쓰레기) → 실제로 이어진 3묶음을 고름
+    rest = set(chunks[nwide + nnar:])
+    a = max(c for c in rest if c + 16 in rest and c + 32 in rest)
+    tch = [a, a + 16, a + 32]
     used = set()
     for c0 in fch + nch + tch: used |= set(range(c0, c0 + 16))
     groups = []
@@ -304,6 +309,8 @@ def make_s000(C, S, L):
     KEY = t0; SLOTC = KEY + 2 * N; SLOTC += SLOTC % 4; STAMP = SLOTC + 2 * N; STAMP += -STAMP % 4
     FCH = STAMP + 4 * N; NCH = FCH + 2 * len(L['fch']); LUT = NCH + 2 * len(L['nch']); LUT += LUT % 4; END = LUT + 32
     assert END <= t0 + 32 * 16 * 3, '표 칸 넘침'
+    assert L['tch'] == [L['tch'][0] + 16 * k for k in range(3)], '표 묶음이 이어져 있지 않음'
+    tc = set(range(L['tch'][0], L['tch'][0] + 48)); assert not tc & {c + k for c in L['fch'] + L['nch'] for k in range(16)}, '표가 글꼴 묶음을 덮음'
     S[KEY:KEY + 2 * N] = bytes(2 * N)
     struct.pack_into('>%dH' % N, S, SLOTC, *L['slots'])
     S[STAMP:STAMP + 4 * N] = bytes(4 * N)

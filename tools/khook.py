@@ -25,7 +25,8 @@ CLK = 0x06073D1C
 VRAM = 0x25E60000
 DRAWCHAR = 0x0601FDF8
 MODEVAR = 0x0608C4C7
-MAP3 = 0x25E7C002              # 12-02 실기 «탭 이름 은회·은힐»: NBG3 맵(2낱말, 64×64) 둘째 낱말 = 글자 칸 0x3000+칸 — 내보낼 칸이 화면에 보이면 건너뜀(VIS)
+MAP3 = 0x25E7C002              # (12-02 실기 «메뉴 글자 전부 같은 글자»: 맵 64×64 전체를 보면 화면 밖에 남은 옛 글자 때문에 거의 모든 칸이 «보임» → 화면 44×28 만 · 새로 고친 칸은 시각 +1)
+# 12-02 실기 «탭 이름 은회·은힐»: NBG3 맵(2낱말, 64×64) 둘째 낱말 = 글자 칸 0x3000+칸 — 내보낼 칸이 화면에 보이면 건너뜀(VIS)
 TBLS = (0x06073688, 0x06073788, 0x0607396A, 0x06073B4C)
 NARROW_SLOTS = 48             # 좁은 글자 칸 = 0~47
 WIDE_START = 24               # 12-02 실기 «L·R 로 글자판 바꾸면 머리줄·이름 깨짐»: 넓은 칸 = 24~N-1(127칸) — 한글1·2 판 112자+머리줄·이름이 넓은 103칸을 넘어 LRU 가 화면 위 글자를 밀어냄 → 24~47 은 좁은·넓은 같이 씀
@@ -386,21 +387,28 @@ VIS:
   mov.w #0x3000,r0
   add r0,r13
   mov.l #{MAP3},r1
-  mov.w #4096,r8
+  mov #28,r8
+vrow:
+  mov #44,r4
 vlp:
   mov.w @r1,r0
   extu.w r0,r0
   cmp/eq r13,r0
   bt vyes
-  dt r8
+  dt r4
   bf/s vlp
   add #4,r1
+  add #80,r1
+  dt r8
+  bf vrow
 vno:
   rts
   clrt
 vyes:
   mov.l #{CLK},r1
   mov.l @r1,r0
+  add #1,r0
+  mov.l r0,@r1
   mov.l #{STAMP},r1
   mov r2,r8
   shll2 r8
