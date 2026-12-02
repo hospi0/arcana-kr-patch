@@ -349,13 +349,37 @@ def _lw(line):
     return w
 
 
+def fit_lines(ko, W=18, LL=3):
+    """12-02 하스피 «넘친 것들»(A3 도움말): 줄을 다른 줄과 합치지 않음 — 넘치는 줄만 띄어쓰기에서 둘로 나누고, 3줄씩 쪽({p})으로 다시 묶음.
+    쪽 셋째 줄 끝 = 넘김 아이콘 칸(W−1)."""
+    head = re.match(r'((?:\{F9[0-9A-F]+\})*)', ko).group(1); body = ko[len(head):]
+    end_p = body.endswith('{p}'); body = body[:-3] if end_p else body
+    lines = [ln for pg in body.split('{p}') for ln in pg.split('{n}')]
+    out = []
+    lim = lambda: W - 1 if len(out) % LL == LL - 1 else W
+    for ln in lines:
+        while _lw(ln) > lim():
+            cut = None
+            for m in re.finditer('[ 　]', ln):
+                if _lw(ln[:m.start()]) <= lim(): cut = m.start()
+            if cut is None: break
+            out.append(ln[:cut]); ln = ln[cut + 1:]
+        out.append(ln)
+    pages = ['{n}'.join(out[i:i + LL]) for i in range(0, len(out), LL)]
+    return head + '{p}'.join(pages) + ('{p}' if end_p else '')
+
+
 def fit_box(rid, jp, ko):
     """A7 대사(원문 줄이 모두 18칸 안)만, 넘치는 쪽만 최소로 고침(12-01 실기 «에»·«하» 찌꺼기):
     번역 줄바꿈은 그대로 두고, 18칸 넘는 줄만 띄어쓰기 자리에서 잘라 남은 말을 다음 줄 앞에 붙임(들어가면) — 안 들어가면 따로 한 줄.
     한 쪽 3줄 넘으면 {p} 로 쪽 나눔. 인용 이어지는 줄 들여쓰기(　)는 원래 쪽 모양대로."""
     jw = max(_lw(x) for x in re.split(r'\{n\}|\{p\}', jp))
-    pad = bool(re.search(r'　{3,}(\{[^}]*\})*$', jp))                    # 원문이 전각 공백으로 칸을 채운 고정폭 칸(질문·이름표) — 건드리지 않음
-    if (rid.startswith('A7') or (rid.startswith('A3') and not pad)) and jw <= BOX_W: W, LL, paging = BOX_W, BOX_L, True   # 12-02 실기 «큰 효과» 넘침: A3 도움말도 대사 상자
+    pad = '　　　' in jp                                     # 원문이 전각 공백으로 칸을 채운 고정폭 칸(질문·상점 선택지) — 건드리지 않음
+    if rid.startswith('A3') and not pad and jw <= BOX_W:
+        k = norm(ko)
+        if all(_lw(x) <= (BOX_W - 1 if n % BOX_L == BOX_L - 1 else BOX_W) for pg in k.split('{p}') for n, x in enumerate(pg.split('{n}'))): return ko
+        return fit_lines(k, BOX_W, BOX_L)
+    if rid.startswith('A7') and jw <= BOX_W: W, LL, paging = BOX_W, BOX_L, True   # 12-02 실기 «큰 효과» 넘침: A3 도움말도 대사 상자
     elif jp.startswith('{F90080}') and jw <= CARD_W: W, LL, paging = CARD_W, CARD_L, False     # 카드 설명 창(12-01 실기): 14칸×3줄, 쪽 넘김 없음
     else: return ko
     k = norm(ko); out = []
