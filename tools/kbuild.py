@@ -187,10 +187,14 @@ def narrow_1bpp(ch):
     used = [x for x in range(8) if any(row[x] for row in px)]
     if used and used[-1] - used[0] + 1 > 6:
         lo, hi = used[0], used[-1]
+        # 12-02 실기 «프가 뜨로 보임»: ㅍ+아래 모음은 위 가로획 왼쪽 삐침 열을 빼서 ㄸ 과 같은 그림 → ㅍ 첫소리만 세로획 옆 삐침 열 빼기 벌점
+        ph = '가' <= ch <= '힣' and (ord(ch) - 0xAC00) // 588 == 17
+        cnt = lambda x: sum(row[x] for row in px)
         def cost(c):
             lost = sum(1 for row in px if row[c] and not (c > lo and row[c - 1]) and not (c < hi and row[c + 1]))
             merge = sum(1 for row in px if not row[c] and c > lo and c < hi and row[c - 1] and row[c + 1])
-            return lost * 2 + merge * 3 + (0.1 if c in (lo, hi) else 0)
+            over = ph and any(lo <= n <= hi and cnt(n) >= 4 and 0 < cnt(c) < cnt(n) for n in (c - 1, c + 1))
+            return lost * 2 + merge * 3 + (0.1 if c in (lo, hi) else 0) + (1.5 if over else 0)
         c = min(range(lo, hi + 1), key=cost)
         # 12-02 실기 «에대 구분이 안됨 너무 좁아»: 세로획 둘(ㅐㅒㅔㅖㅙㅞ)은 위 규칙이 첫소리 열을 빼서 ㅇ·ㄷ 이 한 줄로 뭉개짐
         #   → 첫소리 3열은 두고 «첫소리와 첫 세로획 사이 빈 열»을 뺌
