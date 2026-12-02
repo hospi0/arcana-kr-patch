@@ -48,6 +48,9 @@ def load_tr():
         for ln in list(open(fn, encoding='utf-8-sig'))[1:]:
             c = ln.rstrip('\n').split('\t')
             if len(c) >= 4 and c[0]: rows.append(c[:4])
+    ex = os.path.join(ROOT, 'data', 'extra_rows.tsv')                    # 12-02: 번역 파일에 없는(가나·한자 없어 안 뽑힌) 원문 칸 — 내 고침
+    if os.path.exists(ex):
+        rows += [ln.rstrip(chr(10)).split(chr(9))[:4] for ln in open(ex, encoding='utf-8') if ln.strip() and not ln.startswith('#')]
     import qa_common
     NT = qa_common.load_names(os.path.join(ROOT, 'data', 'names.tsv'))      # 이름 기준표(12-01 하스피 «다수와 원문 참고»)
     FIX = [ln.rstrip('\n').split('\t') for ln in open(os.path.join(ROOT, 'data', 'ko_fix.tsv'), encoding='utf-8')
@@ -57,7 +60,25 @@ def load_tr():
             if rid == '*re': ko = re.sub(a, b, ko)
             elif rid in ('*', i): ko = ko.replace(a, b)
         return ko
-    return [[i, l, jp, pad_choices(jp, unify_mode(fix(i, qa_common.apply_names(jp, ko, NT))))] for i, l, jp, ko in rows]
+    return [[i, l, jp, pad_choices(jp, force_narrow(i, jp, unify_mode(fix(i, qa_common.apply_names(jp, ko, NT)))))] for i, l, jp, ko in rows]
+
+
+BATTLE_WIDE = {'A0_00363', 'A0_0036E', 'A0_00377', 'A0_0044E', 'A0_00451', 'A0_0048B', 'A0_00574', 'A0_005F3', 'A0_00606', 'A0_00629', 'A0_00638',
+               'A0_0045B', 'A0_005EE', 'A0_00568', 'A0_00655'}  # + 지금 모드로 찍는(0x0601E9FC) 조각: 소환 단일 공격 마법 어디에  # 属性効果 一時的 捕獲 敵 味方 習得 発動 全体 地形変化 最大値 効果大
+
+
+def force_narrow(i, jp, ko):
+    """12-02 실기 «글자크기가»(전투 머리 «[불]의적에매우효과 대 / or [불]의스킬발동시킨다»·카드 GET «HP를 50 회복»):
+    원본은 한자 조각·한자 글을 넓게(모드 2), 가나 조각을 좁게 찍음 → 한글은 한 화면 안 크기가 들쭉날쭉.
+    ① 전투 안내 조각 BATTLE_WIDE ② 좁은 코드 없는 카드 설명({F90080}) ③ 입수 메시지(A3_03092) → 좁게.
+    ① 추적(12-02): 전투 안내 함수(1ST 0x06037000~0x06039800)는 조각마다 0x06020DA0(모드 1 좁게+찍기)·0x06020DCC(모드 2 넓게+찍기)를 골라 부름
+       → 넓게 부르는 «코드 없는 한자 조각» 11개(work/trace_printers.py). 조각 첫머리 {F301} 이 모드 2 를 덮음. 다른 곳(레벨업·결과 화면)에선 안 씀."""
+    if i in ('A0_00636', 'A0_00481') and ko == '': ko = '　'       # を·が 조각: 겹 조사 지우기로 빈 글 → 전투 안내 «스킬발동»·«최대치UP» 붙음 → 한 칸
+    if '{F301}' in ko: return ko
+    if i in BATTLE_WIDE: return '{F301}' + ko
+    if i.startswith('A5_') and ko.startswith('{F90080}'): return '{F90080}{F301}' + ko[8:]
+    if i == 'A3_03092': return '{F301}' + ko
+    return ko
 
 
 def pad_choices(jp, ko):
@@ -437,6 +458,9 @@ def main():
     print('S000: 넓은 글꼴 묶음 %d · 좁은 %d · 캐시 자리 N=%d · 빈 칸 %d' % (len(L['fch']), len(L['nch']), L['N'], len(L['free'])))
     code, lab = khook.build(A['N'], A['KEY'], A['STAMP'], A['SLOTC'], A['FCH'], A['NCH'], A['LUT'])
     g = khook.patch_1st(open(os.path.join(ROOT, 'work/disc1/1ST.BIN'), 'rb').read(), code, lab)
+    # 12-02 전투 안내 «[X]의 AT를 일시적에 다운» — 一時的 뒤 に(0x88) 은 이 함수 상수 칸 0x060381AC 하나(세 곳 같이 씀) → 　(0x0E), 一時的 = «일시적으로»
+    g = bytearray(g); o = 0x060381AC - 0x06004000
+    assert struct.unpack_from('>H', g, o)[0] == 0x0088; struct.pack_into('>H', g, o, 0x000E); g = bytes(g)
     X = build_x000(C, rows)
     W, WA = build_wfff(C, WN)
     import gfx_places                                                  # 장소 이름 그림 글자(12-01, 하스피 승인) — 풀린 크기 같음, 압축본 원래 크기 안
