@@ -98,6 +98,10 @@ def unify_mode(ko):
     """12-01 실기 «글자크기도 엉망»: 원문은 한자 넓게({F302})·가나 좁게({F301}) 섞어 찍는데 번역이 그 코드 자리를 따라가
     한 문장 안 한글 크기가 들쭉날쭉 → 좁은·넓은 구간 양쪽에 한글이 있는 문장은 «좁게 통일»(원문 가나 밀도·한 줄 상자 폭).
     끝 모드는 원래대로(뒤에 이어 찍히는 글 영향 없게)."""
+    if '{F301}' in ko and '{F302}' not in ko:                          # 12-02 실기 «사용하시겠습니까? 에서 사용만 큼»: 한자 머리(넓게)+{F301}가나 → 전부 좁게
+        h = re.match(r'((?:\{F90[0-9A-F]+\}|\{F8[0-9A-F]+\})*)', ko).group(1); pre, _, post = ko[len(h):].partition('{F301}')
+        if re.search('[가-힣]', pre) and re.search('[가-힣]', post): return h + '{F301}' + pre + post
+        return ko
     if '{F301}' not in ko or '{F302}' not in ko: return ko
     segs = list(segments(ko))
     if not (any(re.search('[가-힣]', p) for p, m in segs if m == 1) and any(re.search('[가-힣]', p) for p, m in segs if m == 2)): return ko
